@@ -20,7 +20,9 @@
 | 2 | [02 工具呼叫與最小 Agent 迴圈](./docs/02_tool_use.md) | 模型如何呼叫工具，程式如何把結果回傳給模型。 |
 | 3 | [03 進階工具呼叫](./docs/03_tool_use_advance.md) | 工具參數驗證、工作區路徑限制、多回合對話與詳細日誌。 |
 | 4 | [04 權限控制](./docs/04_permission.md) | 把權限檢查獨立成模組，以硬性規則、風險等級與人工確認為工具呼叫加上安全閘門。 |
-| 5 以後 | 見[練習進度追蹤](#練習進度追蹤) | 上下文管理等後續課程。尚未開始。 |
+| 5 | [05 上下文管理](./docs/05_context_management.md) | 估算 token 用量，超過預算時先清理舊的工具結果，再摘要舊的對話。 |
+| 6 | [06 Skills](./docs/06_skills.md) | 把工作說明寫成 skill，系統提示只放目錄，需要時才載入全文。 |
+| 7 以後 | 見[練習進度追蹤](#練習進度追蹤) | LangGraph 等後續課程。尚未開始。 |
 
 請依序完成。後面的課程會直接使用前面課程的程式與觀念。
 
@@ -160,7 +162,7 @@ uv run python 03_tool_use_advance/main.py "List the files in the workspace folde
 
 ## 步驟 6：權限控制（練習 04）
 
-1. 先閱讀 [docs/04_permission.md](./docs/04_permission.md)，特別是「檔案分工」「三道閘門」與「執行流程圖」。
+1. 先閱讀 [docs/04_permission.md](./docs/04_permission.md)，特別是「檔案分工」「三道閘門」與「執行流程」的時序圖與狀態圖。
 2. 啟動互動模式：
 
    ```powershell
@@ -185,10 +187,81 @@ uv run python 03_tool_use_advance/main.py "List the files in the workspace folde
 
 ---
 
-## 步驟 7：新增下一課
+## 步驟 7：上下文管理（練習 05）
 
-1. 複製 `00_template/` 並以編號命名，例如 `05_context_management/`。
-2. 在 `docs/` 新增同名的說明文件，例如 `docs/05_context_management.md`，內容可參考 [docs/00_template.md](./docs/00_template.md)。
+1. 先閱讀 [docs/05_context_management.md](./docs/05_context_management.md)，特別是「從 04 的實驗開始」「核心概念與實作筆記」與狀態圖。
+2. 先跑不連線的重播實驗，比較不整理和整理後的差別：
+
+   ```powershell
+   uv run python 05_context_management/replay.py 100000
+   uv run python 05_context_management/replay.py 2500
+   ```
+
+3. 啟動互動模式，把預算調小，讓整理更快被觸發：
+
+   ```powershell
+   $env:CONTEXT_BUDGET = "2500"; uv run python 05_context_management/main.py
+   ```
+
+4. 依序輸入下列任務，每個任務之後輸入 `/context` 查看用量：
+
+   - `Read main.py and explain it in two sentences.`
+   - `Now read tools.py and explain it in two sentences.`
+   - `Write a file named notes.txt with a one-line summary.`（出現確認提示時輸入 `n`）
+   - `What did I ask you to do so far, and what was denied?`
+
+5. 輸入 `exit` 結束。
+
+**預期看到**（依 `replay.py` 的結果推測，實際時機會依模型的回應而不同）：
+
+- 第一個任務之後，`/context` 顯示 `tool` 占了大部分。
+- 從第二個任務起，日誌可能出現 `CONTEXT | Cleared old tool results: ...`。
+- 預算很小時，之後可能出現 `CONTEXT | Summarized ... old turn(s)`。最後一個問題的回答應該仍然提到 `notes.txt` 被拒絕。
+
+**注意**：互動模式會呼叫 `.env` 設定的模型，摘要會多花一次呼叫。`replay.py` 和 `verify_context.py` 都不連線。
+
+---
+
+## 步驟 8：Skills（練習 06）
+
+1. 先閱讀 [docs/06_skills.md](./docs/06_skills.md)，特別是「三層按需載入」「skill 是說明，不是權限」與時序圖。
+2. 先跑不連線的重播實驗，比較「按需載入」與「全部預先放入」：
+
+   ```powershell
+   uv run python 06_skills/replay.py
+   uv run python 06_skills/replay.py 20
+   ```
+
+3. 啟動互動模式：
+
+   ```powershell
+   uv run python 06_skills/main.py
+   ```
+
+4. 依序輸入下列內容：
+
+   - `/skills`（列出所有 skill，以及各自約多少 tokens）
+   - `Explain tools.py.`（讓模型自己判斷要不要載入 `explain-code`）
+   - `/explain-code permissions.py`（由你指定使用 `explain-code`）
+   - `Take notes about the permission rules.`（模型應載入 `write-notes`，再讀範本。出現確認提示時輸入 `n`）
+   - `Add a new step to the explain-code skill.`（嘗試修改 skill，應被硬性規則擋下）
+
+5. 輸入 `exit` 結束。
+
+**預期看到**：
+
+- 第二個任務的日誌可能出現 `Tool call -> load_skill({"name": "explain-code"})`，回答會照 skill 的格式分成 Purpose、Main parts、Things to watch。模型也可能不載入 skill 就直接回答，這是這種方式的限制。
+- 第三個任務出現 `HUMAN | Invoked skill explain-code`，模型不需要呼叫 `load_skill`。
+- 第五個任務如果模型嘗試寫入 `skills/`，會出現 `PERMS | denied ...: ... skills folder ... (read-only)`。
+
+**注意**：互動模式會呼叫 `.env` 設定的模型。`replay.py` 和三個 `verify_*.py` 都不連線。
+
+---
+
+## 步驟 9：新增下一課
+
+1. 複製 `00_template/` 並以編號命名，例如 `07_langgraph_basics/`。
+2. 在 `docs/` 新增同名的說明文件，例如 `docs/07_langgraph_basics.md`，內容可參考 [docs/00_template.md](./docs/00_template.md)。
 3. 撰寫程式。若需要額外套件，執行 `uv add <package-name>`。
 4. 更新本檔案的[練習進度追蹤](#練習進度追蹤)表格。
 
@@ -204,11 +277,12 @@ uv run python 03_tool_use_advance/main.py "List the files in the workspace folde
 | 02 | 工具呼叫與最小 Agent 迴圈（Tool Use） | `openai` | ✅ 已完成 | [02_tool_use](./docs/02_tool_use.md) |
 | 03 | 進階工具呼叫（Tool Use Advance） | `openai` | ✅ 已完成 | [03_tool_use_advance](./docs/03_tool_use_advance.md) |
 | 04 | 權限控制（Permission） | `openai` | ✅ 已完成 | [04_permission](./docs/04_permission.md) |
-| 05 | 上下文管理（Context Management） | `openai` | ⬜ 未開始 | - |
-| 06 | LangGraph 基礎：State、Node、Edge | `langgraph` | ⬜ 未開始 | - |
-| 07 | LangGraph 搭配 ToolNode 與條件路由 | `langgraph` | ⬜ 未開始 | - |
-| 08 | LangGraph 記憶與 Checkpointer | `langgraph` | ⬜ 未開始 | - |
-| 09 | Human-in-the-loop / Multi-Agent 協作 | `langgraph` | ⬜ 未開始 | - |
+| 05 | 上下文管理（Context Management） | `openai` | 🔄 進行中 | [05_context_management](./docs/05_context_management.md) |
+| 06 | Skills（按需載入的工作說明） | `openai` | 🔄 進行中 | [06_skills](./docs/06_skills.md) |
+| 07 | LangGraph 基礎：State、Node、Edge | `langgraph` | ⬜ 未開始 | - |
+| 08 | LangGraph 搭配 ToolNode 與條件路由 | `langgraph` | ⬜ 未開始 | - |
+| 09 | LangGraph 記憶與 Checkpointer | `langgraph` | ⬜ 未開始 | - |
+| 10 | Human-in-the-loop / Multi-Agent 協作 | `langgraph` | ⬜ 未開始 | - |
 
 ---
 
@@ -226,7 +300,9 @@ corn_agent/
 │   ├── 01_local_llm_connection.md
 │   ├── 02_tool_use.md
 │   ├── 03_tool_use_advance.md
-│   └── 04_permission.md
+│   ├── 04_permission.md
+│   ├── 05_context_management.md
+│   └── 06_skills.md
 ├── utils/                       # 共用工具模組
 │   ├── __init__.py              # 統一匯出 get_logger、logger、get_openai_client 等
 │   ├── llm.py                   # 讀取 .env，建立 OpenAI / LangChain 用戶端
@@ -241,10 +317,32 @@ corn_agent/
 ├── 03_tool_use_advance/         # 練習 03：進階工具呼叫
 │   ├── main.py                  # 互動式 Agent 主程式
 │   └── tools.py                 # 工具註冊、參數驗證、路徑限制、輸出截斷
-└── 04_permission/               # 練習 04：權限控制
-    ├── main.py                  # 互動式 Agent 主程式：解析參數 → 權限檢查 → 執行工具
-    ├── permissions.py           # 硬性規則、風險等級、人工確認（PermissionManager）
-    └── tools.py                 # 工具註冊、參數驗證、路徑限制、工具執行
+├── 04_permission/               # 練習 04：權限控制
+│   ├── main.py                  # 互動式 Agent 主程式：解析參數 → 權限檢查 → 執行工具
+│   ├── permissions.py           # 硬性規則、風險等級、人工確認（PermissionManager）
+│   ├── tools.py                 # 工具註冊、參數驗證、路徑限制、工具執行
+│   └── verify_permissions.py    # 權限層的窮舉檢查
+├── 05_context_management/       # 練習 05：上下文管理
+│   ├── main.py                  # 04 的 Agent，送出前先整理上下文，支援 /context
+│   ├── context.py               # Conversation：token 估算、清理舊工具結果、摘要
+│   ├── permissions.py           # 沿用 04，並保護 context.py
+│   ├── tools.py                 # 沿用 04
+│   ├── replay.py                # 用假模型重播固定對話，比較不同預算
+│   ├── verify_context.py        # 上下文整理的窮舉檢查
+│   └── verify_permissions.py    # 沿用 04 的權限檢查
+└── 06_skills/                   # 練習 06：Skills
+    ├── main.py                  # 05 的 Agent，系統提示加上 skills 目錄，支援 /skills、/<skill>
+    ├── skills.py                # 找出 skills、解析 SKILL.md、產生目錄與全文
+    ├── skills/                  # 本課附帶的 skill（Agent 只能讀，不能寫）
+    │   ├── explain-code/SKILL.md
+    │   └── write-notes/         # SKILL.md 與附帶的 template.md
+    ├── tools.py                 # 沿用 05，新增 load_skill 工具
+    ├── permissions.py           # 沿用 05，load_skill 為 SAFE，保護 skills/ 與 skills.py
+    ├── context.py               # 沿用 05，摘要時保留載入過的 skills
+    ├── replay.py                # 用假模型比較「按需載入」與「全部預先放入」
+    ├── verify_skills.py         # skills 的窮舉檢查
+    ├── verify_permissions.py    # 沿用 05，新增 skills 的案例
+    └── verify_context.py        # 沿用 05 的上下文整理檢查
 ```
 
 ---
